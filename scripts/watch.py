@@ -87,7 +87,15 @@ def main() -> int:
         action="store_true",
         help="Skip the dense 0-10s hook re-pass.",
     )
+    ap.add_argument(
+        "--transcript",
+        action="store_true",
+        help="Transcript only: captions + metadata, no video download, frames, pacing or hook.",
+    )
     args = ap.parse_args()
+
+    if args.transcript:
+        return run_transcript(args)
 
     max_frames = min(args.max_frames, 100)
 
@@ -348,6 +356,79 @@ def main() -> int:
     print(f"_Report (ingest-ready): `{report_path}`_")
     print(f"_Work dir: `{work}` — delete when done._")
 
+    return 0
+
+
+def _whisper(media_path: str, work: Path, preferred: str | None) -> tuple[list[dict], str | None]:
+    backend, api_key = resolve_backend(preferred)
+    try:
+        if backend == "local":
+            return transcribe_video_local(media_path, work / "audio.mp3"), f"whisper ({describe_local()})"
+        if backend and api_key:
+            segs, used = transcribe_video(media_path, work / "audio.mp3", backend=backend, api_key=api_key)
+            return segs, f"whisper ({used})"
+    except SystemExit as exc:
+        print(f"[watch] whisper failed: {exc}", file=sys.stderr)
+        return [], None
+    print("[watch] no captions and no Whisper backend available", file=sys.stderr)
+    return [], None
+
+
+def run_transcript(args) -> int:
+    """Transcript-only path: no video download, no frames."""
+    from download import download_audio
+
+    work = Path(args.out_dir).expanduser().resolve() if args.out_dir else Path(tempfile.mkdtemp(prefix="watch-"))
+    work.mkdir(parents=True, exist_ok=True)
+    print(f"[watch] working dir: {work}", file=sys.stderr)
+
+    dl = download(args.source, work / "download", subs_only=True)
+    info = dl.get("info") or {}
+    start_sec, end_sec = parse_time(args.start), parse_time(args.end)
+    focused = start_sec is not None or end_sec is not None
+
+    duration = float(info.get("duration") or 0)
+    if not duration and dl.get("video_path"):
+        duration = get_metadata(dl["video_path"])["duration_seconds"]
+
+    segments: list[dict] = []
+    source_label: str | None = None
+    if dl.get("subtitle_path"):
+        try:
+            segments, source_label = parse_vtt(dl["subtitle_path"]), "captions"
+        except Exception as exc:
+            print(f"[watch] subtitle parse failed: {exc}", file=sys.stderr)
+    if not segments and not args.no_whisper:
+        media = dl.get("video_path") or download_audio(args.source, work / "download")
+        segments, source_label = _whisper(media, work, args.whisper)
+    if focused:
+        segments = filter_range(segments, start_sec, end_sec)
+
+    title = info.get("title") or Path(args.source).stem
+    report_path = write_report(
+        out_path=work / "report.md", source=args.source, title=title,
+        duration_seconds=duration, intent=args.intent,
+        transcript_segments=segments, transcript_source=source_label,
+        all_frames=[], hero_frames=[], pacing={}, hook={}, transcript_only=True,
+    )
+
+    print()
+    print(f"# watch (transcript): {title}")
+    print()
+    if info.get("uploader"):
+        print(f"- **Uploader:** {info['uploader']}")
+    print(f"- **Duration:** {format_time(duration)}")
+    print(f"- **Transcript:** {len(segments)} segments via {source_label or 'none'}")
+    print()
+    if segments:
+        print("```")
+        print(format_transcript(segments))
+        print("```")
+    else:
+        print("_No transcript available. Re-run without --transcript to watch the frames._")
+    print()
+    print(f"_Report (ingest-ready): `{report_path}`_")
+    print(f"_Work dir: `{work}` — delete when done._")
     return 0
 
 

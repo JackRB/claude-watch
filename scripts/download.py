@@ -77,6 +77,73 @@ def failure_hint(stderr: str) -> str:
     return "Hint: check the yt-dlp error above; updating yt-dlp fixes most site breakage."
 
 
+def _read_info(out_dir: Path, url: str) -> dict:
+    info_path = out_dir / "video.info.json"
+    if not info_path.exists():
+        return {"url": url}
+    try:
+        raw = json.loads(info_path.read_text(encoding="utf-8"))
+        return {
+            "title": raw.get("title"),
+            "uploader": raw.get("uploader") or raw.get("channel"),
+            "duration": raw.get("duration"),
+            "url": raw.get("webpage_url") or url,
+        }
+    except Exception as exc:
+        print(f"[watch] info.json parse failed: {exc}", file=sys.stderr)
+        return {"url": url}
+
+
+def download_subs_only(url: str, out_dir: Path) -> dict:
+    """Transcript mode: captions + metadata only, no video. video_path is None."""
+    if shutil.which("yt-dlp") is None:
+        raise SystemExit("yt-dlp is not installed.")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "yt-dlp", "--skip-download", "--write-info-json",
+        "--write-subs", "--write-auto-subs",
+        "--sub-langs", "en,en-US,en-GB,en-orig",
+        "--sub-format", "vtt", "--convert-subs", "vtt",
+        "--no-playlist", "--ignore-errors",
+        "-o", str(out_dir / "video.%(ext)s"), "--", url,
+    ]
+    result = subprocess.run(
+        cmd, stdout=sys.stderr, stderr=subprocess.PIPE,
+        text=True, encoding="utf-8", errors="replace",
+    )
+    if result.stderr:
+        sys.stderr.write(result.stderr)
+    if not (out_dir / "video.info.json").exists():
+        raise SystemExit(
+            f"yt-dlp could not read {url} (exit {result.returncode}).\n"
+            + failure_hint(result.stderr or "")
+        )
+    subtitle = _pick_subtitle(out_dir)
+    return {
+        "video_path": None,
+        "subtitle_path": str(subtitle) if subtitle else None,
+        "info": _read_info(out_dir, url),
+        "downloaded": False,
+    }
+
+
+def download_audio(url: str, out_dir: Path) -> str:
+    """Transcript mode with no captions: fetch audio only, for Whisper."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cmd = ["yt-dlp", "-f", "ba/b", "--no-playlist", "-o", str(out_dir / "audio.%(ext)s"), "--", url]
+    result = subprocess.run(
+        cmd, stdout=sys.stderr, stderr=subprocess.PIPE,
+        text=True, encoding="utf-8", errors="replace",
+    )
+    found = sorted(p for p in out_dir.glob("audio.*") if p.suffix != ".part")
+    if not found:
+        raise SystemExit(
+            f"yt-dlp did not produce an audio file (exit {result.returncode}).\n"
+            + failure_hint(result.stderr or "")
+        )
+    return str(found[0])
+
+
 def download_url(url: str, out_dir: Path) -> dict:
     if shutil.which("yt-dlp") is None:
         raise SystemExit("yt-dlp is not installed. Install with: brew install yt-dlp")
@@ -119,32 +186,17 @@ def download_url(url: str, out_dir: Path) -> dict:
         )
 
     subtitle = _pick_subtitle(out_dir)
-    info_path = out_dir / "video.info.json"
-    info: dict = {}
-    if info_path.exists():
-        try:
-            raw = json.loads(info_path.read_text(encoding="utf-8"))
-            info = {
-                "title": raw.get("title"),
-                "uploader": raw.get("uploader") or raw.get("channel"),
-                "duration": raw.get("duration"),
-                "url": raw.get("webpage_url") or url,
-            }
-        except Exception as exc:
-            print(f"[watch] info.json parse failed: {exc}", file=sys.stderr)
-            info = {"url": url}
-
     return {
         "video_path": str(video),
         "subtitle_path": str(subtitle) if subtitle else None,
-        "info": info or {"url": url},
+        "info": _read_info(out_dir, url),
         "downloaded": True,
     }
 
 
-def download(source: str, out_dir: Path) -> dict:
+def download(source: str, out_dir: Path, subs_only: bool = False) -> dict:
     if is_url(source):
-        return download_url(source, out_dir)
+        return download_subs_only(source, out_dir) if subs_only else download_url(source, out_dir)
     return resolve_local(source)
 
 

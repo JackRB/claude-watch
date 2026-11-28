@@ -1,6 +1,6 @@
 ---
 name: watch
-description: Watch a video (URL or local path) like an editor. Extracts scene-change frames, pacing metrics (cuts/min, shot length), and a dense 0-10s hook microscope; pulls transcript from captions or Whisper. Files an analysis report in the Obsidian vault next to the project it's about, and offers to ingest it — tied to *why* the user watched it.
+description: Watch a video (URL or local path). Defaults to a fast transcript-only pass (captions or Whisper); video mode adds scene-change frames, pacing metrics and a 0-10s hook microscope when visuals matter. Files an analysis report in the Obsidian vault next to the project it's about, and offers to ingest it — tied to *why* the user watched it.
 argument-hint: "<video-url-or-path> [why you're watching it]"
 allowed-tools: Bash, Read, Edit, Write, AskUserQuestion
 homepage: https://github.com/JackRB/claude-watch
@@ -36,12 +36,17 @@ If the user wants no backend, run with `--no-whisper`: videos without captions c
 
 Split the input into the source and the question. The question is the intent; with none, use a short inferred one ("general summary"). The intent shapes the report's TL;DR, entities and concepts.
 
+**Default is transcript mode** (Jack, 2026-11-27): captions and metadata only, no video download, no frames. Seconds instead of minutes, a fraction of the tokens. Run without `--transcript` (video mode) only when the question is about what's on screen: a golf swing, a design, a demo, editing style, on-screen text. Or when Jack asks for frames, or the video has no speech.
+
 ```bash
-python "${CLAUDE_SKILL_DIR}/scripts/watch.py" "<source>" --intent "<intent>"
+python "${CLAUDE_SKILL_DIR}/scripts/watch.py" "<source>" --transcript --intent "<intent>"
 ```
+
+In transcript mode, step 2's frame reading, Hook microscope and Editorial profile don't apply, and there are no hero frames to copy when filing. No captions → it downloads audio only and uses Whisper.
 
 | Flag | Use |
 |---|---|
+| `--transcript` | Transcript mode (the default above) |
 | `--start T` / `--end T` | Focus on a section (`SS`, `MM:SS`, `HH:MM:SS`). Use it whenever the user names a moment, and for videos over ~10 min where the question is about one part. Denser frames; transcript is filtered to the range; timestamps stay absolute. |
 | `--max-frames N` | Tighter token budget |
 | `--resolution W` | Frame width, default 512. 1024 only to read on-screen text (~4× the tokens). |

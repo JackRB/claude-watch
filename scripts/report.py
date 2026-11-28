@@ -37,6 +37,42 @@ def _yaml_list(items: list[str]) -> str:
     return "[" + ", ".join(items) + "]"
 
 
+def _visual_sections(hook: dict, pacing: dict) -> list[str]:
+    """Hook microscope + Editorial profile; only for full (video) mode."""
+    lines = ["## Hook microscope (0-10s)", ""]
+    if not hook.get("ran"):
+        lines.append(f"_Skipped: {hook.get('skipped_reason', 'n/a')}._")
+    else:
+        lines.append(f"- Frames: {len(hook.get('frames', []))} at 2 fps")
+        words = hook.get("words", [])
+        if words:
+            lines += [f"- Word-level transcript ({len(words)} words):", "", "```"]
+            lines += [f"  [{w['start']:6.2f}s] {w['word']}" for w in words]
+            lines.append("```")
+        lines.append("")
+        lines.append(_pending(
+            "Frame-by-frame interpretation: what visual change happens at each "
+            "0.5s tick, aligned to what's being said. Identify the hook pattern "
+            "(question, contrarian claim, in-medias-res, demo-first, etc.)."
+        ))
+    lines += ["", "## Editorial profile", ""]
+    if pacing.get("shot_count", 0) > 0:
+        lines.append(f"- Shots: {pacing['shot_count']}")
+        lines.append(f"- Cuts/min: {pacing['cuts_per_minute']}")
+        lines.append(f"- Mean shot length: {pacing['mean_shot_length']}s")
+        lines.append(f"- Median shot length: {pacing['median_shot_length']}s")
+        lines.append("- Talking-head ratio: n/a (opencv not installed)")
+    else:
+        lines.append("_No scene-change data — likely a static/screen-recorded source._")
+    lines.append("")
+    lines.append(_pending(
+        "One-line style fingerprint: e.g. 'Tight Fireship-style cuts, B-roll-heavy, "
+        "no on-screen text.' Inferred from pacing numbers + hero frames."
+    ))
+    lines.append("")
+    return lines
+
+
 def write_report(
     out_path: Path,
     source: str,
@@ -50,6 +86,7 @@ def write_report(
     pacing: dict,
     hook: dict,
     watched_at: _dt.datetime | None = None,
+    transcript_only: bool = False,
 ) -> Path:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     watched_at = watched_at or _dt.datetime.now().astimezone()
@@ -64,7 +101,8 @@ def write_report(
     lines.append(f"duration: {_fmt_time(duration_seconds)}")
     lines.append(f"watched_at: {watched_at.isoformat()}")
     lines.append(f"intent: {intent or '(none)'}")
-    lines.append(f"hero_frames: {_yaml_list(hero_names)}")
+    if not transcript_only:
+        lines.append(f"hero_frames: {_yaml_list(hero_names)}")
     lines.append(f"transcript_source: {transcript_source or 'none'}")
     lines.append(f"date: {watched_at.date().isoformat()}")
     lines.append("---")
@@ -88,45 +126,8 @@ def write_report(
     ))
     lines.append("")
 
-    lines.append("## Hook microscope (0-10s)")
-    lines.append("")
-    if not hook.get("ran"):
-        reason = hook.get("skipped_reason", "n/a")
-        lines.append(f"_Skipped: {reason}._")
-    else:
-        lines.append(f"- Frames: {len(hook.get('frames', []))} at 2 fps")
-        words = hook.get("words", [])
-        if words:
-            lines.append(f"- Word-level transcript ({len(words)} words):")
-            lines.append("")
-            lines.append("```")
-            for w in words:
-                lines.append(f"  [{w['start']:6.2f}s] {w['word']}")
-            lines.append("```")
-        lines.append("")
-        lines.append(_pending(
-            "Frame-by-frame interpretation: what visual change happens at each "
-            "0.5s tick, aligned to what's being said. Identify the hook pattern "
-            "(question, contrarian claim, in-medias-res, demo-first, etc.)."
-        ))
-    lines.append("")
-
-    lines.append("## Editorial profile")
-    lines.append("")
-    if pacing.get("shot_count", 0) > 0:
-        lines.append(f"- Shots: {pacing['shot_count']}")
-        lines.append(f"- Cuts/min: {pacing['cuts_per_minute']}")
-        lines.append(f"- Mean shot length: {pacing['mean_shot_length']}s")
-        lines.append(f"- Median shot length: {pacing['median_shot_length']}s")
-        lines.append("- Talking-head ratio: n/a (opencv not installed)")
-    else:
-        lines.append("_No scene-change data — likely a static/screen-recorded source._")
-    lines.append("")
-    lines.append(_pending(
-        "One-line style fingerprint: e.g. 'Tight Fireship-style cuts, B-roll-heavy, "
-        "no on-screen text.' Inferred from pacing numbers + hero frames."
-    ))
-    lines.append("")
+    if not transcript_only:
+        lines.extend(_visual_sections(hook, pacing))
 
     lines.append("## Quotable moments")
     lines.append("")
@@ -166,15 +167,16 @@ def write_report(
         lines.append("_No transcript available._")
     lines.append("")
 
-    lines.append("## All frames")
-    lines.append("")
-    lines.append(f"_Total: {len(all_frames)}. Hero frames flagged with star._")
-    lines.append("")
-    hero_paths = {f["path"] for f in hero_frames}
-    for f in all_frames:
-        marker = "* " if f["path"] in hero_paths else "  "
-        lines.append(f"{marker}`{f['path']}` (t={_fmt_time(f['timestamp_seconds'])})")
-    lines.append("")
+    if not transcript_only:
+        lines.append("## All frames")
+        lines.append("")
+        lines.append(f"_Total: {len(all_frames)}. Hero frames flagged with star._")
+        lines.append("")
+        hero_paths = {f["path"] for f in hero_frames}
+        for f in all_frames:
+            marker = "* " if f["path"] in hero_paths else "  "
+            lines.append(f"{marker}`{f['path']}` (t={_fmt_time(f['timestamp_seconds'])})")
+        lines.append("")
 
     out_path.write_text("\n".join(lines), encoding="utf-8")
     return out_path

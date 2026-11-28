@@ -65,7 +65,27 @@ def parse_vtt(path: str) -> list[dict]:
                 "text": cue_text, "_settings": settings,
             })
 
-    return [{k: s[k] for k in ("start", "end", "text")} for s in _dedupe(segments)]
+    return _trim_rolling([{k: s[k] for k in ("start", "end", "text")} for s in _dedupe(segments)])
+
+
+def _trim_rolling(segments: list[dict]) -> list[dict]:
+    """Drop the words each cue repeats from the previous one.
+
+    YouTube auto-subs roll a two-line window: cue N is "A B", cue N+1 is "B C".
+    Without this every line prints twice.
+    """
+    out: list[dict] = []
+    prev_words: list[str] = []
+    for seg in segments:
+        words = seg["text"].split()
+        k = min(len(prev_words), len(words))
+        while k > 0 and prev_words[-k:] != words[:k]:
+            k -= 1
+        rest = words[k:]
+        if rest:
+            out.append({**seg, "text": " ".join(rest)})
+        prev_words = words
+    return out
 
 
 def _dedupe(segments: list[dict]) -> list[dict]:
