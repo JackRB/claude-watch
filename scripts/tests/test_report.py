@@ -70,7 +70,9 @@ class TestReport(unittest.TestCase):
         self.assertIn("<!-- pending Claude fill", text)
         self.assertIn("Cuts/min: 2.88", text)
         self.assertIn("Mean shot length: 20.83", text)
-        self.assertIn("Hello world.", text)
+        self.assertNotIn("Hello world.", text)
+        self.assertIn("(./transcript.txt)", text)
+        self.assertIn("[00:00] Hello world.", (self.tmp / "transcript.txt").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

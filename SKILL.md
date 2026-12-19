@@ -12,7 +12,7 @@ user-invocable: true
 
 # /watch — Claude watches a video
 
-You have no video input; this skill gives you one. `scripts/watch.py` downloads the video, extracts one frame per detected shot, gets a timestamped transcript, computes pacing metrics, samples the first 10 seconds densely, and writes `<workdir>/report.md` with `<!-- pending Claude fill: ... -->` markers. You read the frames, answer the user, fill the report, and file it in the vault.
+You have no video input; this skill gives you one. `scripts/watch.py` downloads the video, extracts one frame per detected shot, gets a timestamped transcript, computes pacing metrics, samples the first 10 seconds densely, and writes `<workdir>/transcript.txt` and `<workdir>/report.md`, with `<!-- pending Claude fill: ... -->` markers. You read the frames, answer the user, fill the report, and file it in the vault.
 
 On Windows run `python`, not `python3` (`python3` is the Microsoft Store stub).
 
@@ -64,9 +64,9 @@ Transcript order: native captions → local `faster-whisper` (`WATCH_LOCAL_MODEL
 1. **Read every frame path the script lists**, all in one message. Frames are chronological, labeled `t=MM:SS`.
 2. **Answer the user's question** in chat, citing timestamps.
 3. **Fill every pending marker in `report.md`** with Edit:
-   - TL;DR — 3–5 bullets through the intent
-   - Key moments — 5–10 timestamped bullets
-   - Hook microscope — visual change × what's said; name the hook pattern
+   - TL;DR — 3–5 bullets through the intent, 80 words in total
+   - Key moments — 5–10 timestamped bullets, 15 words each
+   - Hook microscope — visual change × what's said; name the hook pattern; 100 words at most
    - Editorial profile — one line from the pacing numbers and hero frames
    - Quotable moments — 3–5 standalone lines
    - Entities and Concepts — Title Case `[[wikilinks]]` (people, companies, tools, places; frameworks and named patterns with a short gist)
@@ -81,7 +81,7 @@ The vault is `$WATCH_VAULT_DIR` if set, else `~/My Drive/Obsidian/Jack`. Its `CL
 
 1. **Pick the project by subject, not format**: list `Projects/` and choose the folder the video is about (a Medicare video → `Retirement`). Nothing fits → ask; don't invent a folder.
 2. **Folder:** `Projects/<Project>/Video Analysis/<slug>/`, where slug = the title slugified (lowercase, ASCII, hyphens, ≤60 chars) + `-YYYY-MM-DD`.
-3. **Copy in** the filled report and every frame named in its `hero_frames:` frontmatter. **Name the report `<Title> — watch report.md`**, so `[[Title — watch report]]` resolves. Strip characters Windows forbids in filenames (`\ / : * ? " < > |`).
+3. **Copy in** the filled report, `transcript.txt`, and every frame named in its `hero_frames:` frontmatter. **Name the report `<Title> — watch report.md`**, so `[[Title — watch report]]` resolves. Strip characters Windows forbids in filenames (`\ / : * ? " < > |`).
 4. **Open it** in Obsidian:
    ```powershell
    Start-Process "obsidian://open?vault=Jack&file=<vault-relative path, spaces as %20>"
@@ -92,7 +92,7 @@ The vault is `$WATCH_VAULT_DIR` if set, else `~/My Drive/Obsidian/Jack`. Its `CL
 
 `AskUserQuestion`: "Ingest this into the vault?"
 
-- **Yes** → run `/ingest` on the filed report (the vault's Ingest op: links, ripple to doctrine, Open Loops). If the user gives a different angle, rewrite TL;DR, Entities and Concepts for it first.
+- **Yes** → run `/ingest` on the filed report (the vault's Ingest op: links, check the project's rule docs, Open Loops). If the user gives a different angle, rewrite TL;DR, Entities and Concepts for it first.
 - **Leave it filed** → done; it can be ingested later.
 - **Drop it** → delete the `<slug>/` folder from the vault.
 

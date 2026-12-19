@@ -18,6 +18,9 @@ import sys
 from pathlib import Path
 
 
+TRANSCRIPT_NAME = "transcript.txt"
+
+
 def _pending(hint: str) -> str:
     return f"<!-- pending Claude fill: {hint} -->"
 
@@ -114,14 +117,14 @@ def write_report(
     lines.append("## TL;DR")
     lines.append("")
     lines.append(_pending(
-        f"3-5 bullets through the lens of: '{intent or 'general summary'}'"
+        f"3-5 bullets, 80 words in total, through the lens of: '{intent or 'general summary'}'"
     ))
     lines.append("")
 
     lines.append("## Key moments")
     lines.append("")
     lines.append(_pending(
-        "5-10 bullets in `- **[MM:SS] <label>** — <description>` format. "
+        "5-10 bullets in `- **[MM:SS] <label>** — <description>` format, 15 words each. "
         "Cite hero_frames or other frames by filename when useful."
     ))
     lines.append("")
@@ -153,16 +156,14 @@ def write_report(
     ))
     lines.append("")
 
+    # The transcript is its own file: it was 85% of the vault's watch reports (2026-12-19).
     lines.append("## Transcript")
     lines.append("")
     if transcript_segments:
-        lines.append(f"_Source: {transcript_source or 'unknown'}._")
-        lines.append("")
-        lines.append("```")
-        for seg in transcript_segments:
-            t = _fmt_time(seg.get("start", 0))
-            lines.append(f"[{t}] {seg.get('text', '').strip()}")
-        lines.append("```")
+        body = "\n".join(f"[{_fmt_time(seg.get('start', 0))}] {seg.get('text', '').strip()}"
+                         for seg in transcript_segments)
+        (out_path.parent / TRANSCRIPT_NAME).write_text(body + "\n", encoding="utf-8")
+        lines.append(f"[{TRANSCRIPT_NAME}](./{TRANSCRIPT_NAME}) (source: {transcript_source or 'unknown'})")
     else:
         lines.append("_No transcript available._")
     lines.append("")
