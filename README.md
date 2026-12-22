@@ -29,7 +29,7 @@ python ~/.claude/skills/watch/scripts/setup.py
 
 Use `python`, not `python3`, on Windows: `python3` there is the Microsoft Store stub.
 
-Setup installs or prints install commands for `ffmpeg` and `yt-dlp` (brew on macOS; apt/dnf/pipx on Linux; winget/pip on Windows) and scaffolds `~/.config/watch/.env` (mode 600). `setup.py --check` exits 0 when everything is ready; the SessionStart hook stays silent in that case.
+Setup installs or prints install commands for `ffmpeg` and `yt-dlp` (brew on macOS; apt/dnf/pipx on Linux; winget/pip on Windows) and scaffolds `~/.config/watch/.env` (mode 600). `setup.py --check` exits 0 when everything is ready.
 
 ### Configuration
 
